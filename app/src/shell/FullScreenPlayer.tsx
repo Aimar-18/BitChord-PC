@@ -56,10 +56,12 @@ function useWindowFullScreen(open: boolean): { maximized: boolean; fullscreen: b
     let cancelled = false;
     void desktop.window.state().then((s) => {
       if (cancelled) return;
+      entered.current = s.fullscreen;
       setMaximized(s.maximized);
       setFullscreen(s.fullscreen);
     });
     const off = desktop.window.onStateChange?.((s) => {
+      entered.current = s.fullscreen;
       setMaximized(s.maximized);
       setFullscreen(s.fullscreen);
     });
@@ -383,7 +385,7 @@ export function FullScreenPlayer() {
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const volumeHideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { maximized: windowMaximized, fullscreen: windowFullScreen, toggle: toggleWindowFullScreen } = useWindowFullScreen(
-    fullScreenPhase === 'open',
+    fullScreenPhase === 'open' || fullScreenPhase === 'opening',
   );
   const close = useRef<HTMLButtonElement>(null);
 
