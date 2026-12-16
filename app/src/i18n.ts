@@ -10,8 +10,13 @@ function readLanguage(): LanguagePreference {
 
 export function resolveLanguage(preference: LanguagePreference, system: string) {
   if (preference !== 'system') return preference;
-  const code = system.toLowerCase().split(/[-_]/)[0];
-  return isLanguage(code) ? code : 'en';
+  const parts = system.toLowerCase().split(/[-_]/);
+  while (parts.length) {
+    const code = parts.join('-');
+    if (isLanguage(code)) return code;
+    parts.pop();
+  }
+  return 'en';
 }
 
 export const languagePreference = readLanguage();

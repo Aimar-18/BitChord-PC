@@ -1,19 +1,31 @@
-import es from './es.json';
+import files from './files.js';
 
+export type Language = string;
+export const catalogs: Record<string, Record<string, string>> = Object.create(null);
+export const languages: { value: Language; label: string }[] = [];
 
-export const catalogs: Record<string, Record<string, string>> = { es };
-export const languages = [
-  { value: 'es', label: 'Español' },
-  { value: 'en', label: 'English' },
-] as const;
-export type Language = (typeof languages)[number]['value'];
+for (const [path, catalog] of Object.entries(files)) {
+  const match = /^\.\/([a-z]{2,3}(?:-[a-z0-9]{2,8})*)\.json$/i.exec(path);
+  const code = match?.[1]?.toLowerCase();
+  if (!code || code === 'en' || Object.hasOwn(catalogs, code)) {
+    throw new Error(`Invalid, reserved or duplicate language code in ${path}`);
+  }
+  if (!catalog || Array.isArray(catalog) || typeof catalog !== 'object'
+    || Object.values(catalog).some((value) => typeof value !== 'string')) {
+    throw new Error(`Expected a JSON object with string translations in ${path}`);
+  }
+  const { _name, ...messages } = catalog;
+  catalogs[code] = messages;
+  languages.push({ value: code, label: _name?.trim() || code });
+}
+languages.push({ value: 'en', label: 'English' });
 
 export function isLanguage(value: unknown): value is Language {
-  return languages.some((entry) => entry.value === value);
+  return typeof value === 'string' && (value === 'en' || Object.hasOwn(catalogs, value));
 }
 
 export function translated(code: string | undefined, text: string): string {
-  const catalog = code && Object.hasOwn(catalogs, code) ? catalogs[code] : undefined;
+  const catalog = code ? catalogs[code] : undefined;
   const value = catalog && Object.hasOwn(catalog, text) ? catalog[text] : undefined;
   return value?.trim() ? value : text;
 }

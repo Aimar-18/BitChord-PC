@@ -1,23 +1,23 @@
 # Adding a language to BitChord
 
-The app, desktop controls, and YouTube Music section headings share one translation catalog per language.
+Add **one JSON file** to this folder. The app and desktop controls discover it at build time. No TypeScript changes are needed.
 
-1. Create a JSON file in this folder using the language code as its name, such as `fr.json` for French. Copy the keys from `es.json` and translate only the values. You can start with a few entries.
-2. In `index.ts`, add `import fr from './fr.json';`, include `fr` in `catalogs`, and add `{ value: 'fr', label: 'Français' },` to `languages`. Both the language menu and system language detection use this list.
-3. Rebuild the app and test the new language under **Settings → Appearance → Language**.
-
-## Example French catalog
+For example, save this as `eu.json` for Basque.
 
 ```json
 {
-  "Home": "Accueil",
-  "Play {0}": "Lire {0}",
-  "yt:listen again": "Réécouter"
+  "_name": "Euskara",
+  "Home": "Hasiera",
+  "Search": "Bilatu",
+  "Play {0}": "Erreproduzitu {0}",
+  "yt:listen again": "Entzun berriro"
 }
 ```
 
-Keep placeholders such as `{0}` and `{1}`. You can move them to suit the word order of the target language.
+- Name the file after the language code, such as `eu.json` or `pt-BR.json`. English is built in, so `en.json` is reserved.
+- Use `_name` for the label in **Settings → Appearance → Language**. If omitted, the menu shows the language code.
+- Copy keys from [es.json](es.json) and translate only the values. A partial catalog is fine. Missing or blank translations fall back to English.
+- Keep placeholders such as `{0}` and `{1}`. You can move them to suit your language.
+- Lowercase keys starting with `yt:` apply to YouTube Music headings and categories. Missing translations keep the original title from YouTube.
 
-BitChord falls back to the original English text when a translation is missing or blank. Lowercase keys prefixed with `yt:` apply only to YouTube Music headings and categories. If a translation is missing, BitChord keeps the title YouTube supplied.
-
-BitChord bundles the catalog at build time. Rebuild the portable app to include changes made on GitHub.
+Rebuild the app to include the new file. An existing portable build keeps its bundled languages. **System** tries the exact locale first, then its parent language, then English.

@@ -22,8 +22,11 @@ it('shows the language menu below Theme and saves an explicit selection', async 
     expect(row.previousElementSibling?.textContent).toContain('Tema');
     await act(async () => row.querySelector('button')!.click());
     const items = Array.from(document.querySelectorAll<HTMLElement>('[role^="menuitem"]'));
-    expect(items.map((item) => item.textContent?.trim())).toEqual(['Sistema', 'Español', 'English']);
-    await act(async () => items[2]!.click());
+    const { languages } = await import('@bitchord/shared/locales');
+    const labels = items.map((item) => item.textContent?.trim());
+    expect(labels).toEqual(['Sistema', ...languages.map(({ label }) => label)]);
+    expect(labels).toContain('Español');
+    await act(async () => items[labels.indexOf('English')]!.click());
     expect(localStorage.getItem('bitchord:language')).toBe('en');
     expect(reload).toHaveBeenCalledOnce();
   } finally {

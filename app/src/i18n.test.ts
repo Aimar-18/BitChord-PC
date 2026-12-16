@@ -11,7 +11,7 @@ afterEach(() => {
 it('recognizes regional Spanish and falls back to English', () => {
   expect(resolveLanguage('system', 'es-MX')).toBe('es');
   expect(resolveLanguage('system', 'es')).toBe('es');
-  expect(resolveLanguage('system', 'fr')).toBe('en');
+  expect(resolveLanguage('system', 'unknown')).toBe('en');
   expect(resolveLanguage('en', 'es-ES')).toBe('en');
   expect(resolveLanguage('es', 'en-US')).toBe('es');
 });
@@ -45,5 +45,23 @@ it('falls back to English for missing and empty entries, including placeholders'
     expect(tr('Settings')).toBe('Ajustes');
   } finally {
     catalogs.es = original;
+  }
+});
+
+it('discovers a partial catalog from one JSON file and resolves regional preferences', async () => {
+  vi.resetModules();
+  vi.doMock('../../shared/src/locales/files.js', () => ({
+    default: { './eu.json': { _name: 'Euskara', Home: 'Hasiera' } },
+  }));
+  try {
+    localStorage.setItem('bitchord:language', 'eu');
+    const { languages } = await import('@bitchord/shared/locales');
+    const ui = await import('./i18n');
+    expect(languages).toContainEqual({ value: 'eu', label: 'Euskara' });
+    expect(ui.resolveLanguage('system', 'eu-ES')).toBe('eu');
+    expect(ui.tr('Home')).toBe('Hasiera');
+    expect(ui.tr('Play {0}', 'Song')).toBe('Play Song');
+  } finally {
+    vi.doUnmock('../../shared/src/locales/files.js');
   }
 });
