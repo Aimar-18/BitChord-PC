@@ -1,15 +1,17 @@
-import es from './es.json';
+import { isLanguage, translated, type Language } from '@bitchord/shared/locales';
 
-export type LanguagePreference = 'system' | 'en' | 'es';
+export type LanguagePreference = 'system' | Language;
 const key = 'bitchord:language';
 
 function readLanguage(): LanguagePreference {
   const saved = globalThis.localStorage?.getItem(key);
-  return saved === 'es' || saved === 'en' ? saved : 'system';
+  return isLanguage(saved) ? saved : 'system';
 }
 
 export function resolveLanguage(preference: LanguagePreference, system: string) {
-  return preference === 'system' ? (/^es(?:-|$)/i.test(system) ? 'es' : 'en') : preference;
+  if (preference !== 'system') return preference;
+  const code = system.toLowerCase().split(/[-_]/)[0];
+  return isLanguage(code) ? code : 'en';
 }
 
 export const languagePreference = readLanguage();
@@ -21,7 +23,7 @@ export function setLanguage(next: LanguagePreference) {
   window.location.reload();
 }
 
-export function tr(message: keyof typeof es, ...values: unknown[]): string {
-  const template = language === 'es' ? es[message] : message;
+export function tr(message: string, ...values: unknown[]): string {
+  const template = translated(language, message);
   return template.replace(/\{(\d+)\}/g, (_, i) => String(values[Number(i)]));
 }

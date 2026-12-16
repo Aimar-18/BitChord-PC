@@ -1,4 +1,4 @@
-import { spanishLabels } from './playbackLabels';
+import { translated } from '@bitchord/shared/locales';
 import { contextBridge, ipcRenderer } from 'electron';
 
 export type TrayPopupAction =
@@ -17,7 +17,7 @@ export type TrayPopupAction =
   | 'quit';
 
 contextBridge.exposeInMainWorld('bitchordTray', {
-  spanishLabels,
+  translated,
   getState: () => ipcRenderer.invoke('bitchord-tray:get-state'),
   onState: (callback: (state: unknown) => void) => {
     const handler = (_event: unknown, state: unknown) => callback(state);

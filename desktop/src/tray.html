@@ -686,7 +686,7 @@
     <script>
       const api = window.bitchordTray;
       let language;
-      const tr = (text) => language === 'es' ? api.spanishLabels[text] ?? text : text;
+      const tr = (text) => api.translated(language, text);
 
       function applyLanguage(next) {
         if (language === next) return;
@@ -829,7 +829,7 @@
       }
 
       function render(state) {
-        applyLanguage(state?.language === 'es' ? 'es' : 'en');
+        applyLanguage(state?.language ?? 'en');
         const hasTrack = Boolean(state && state.hasTrack);
         const playing = Boolean(state && state.playing);
         const hasNext = Boolean(state && state.hasNext);

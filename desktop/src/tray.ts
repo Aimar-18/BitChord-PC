@@ -1,4 +1,4 @@
-import { playbackLabel } from './playbackLabels';
+import { translated as playbackLabel, isLanguage } from '@bitchord/shared/locales';
 import {
   app,
   BrowserWindow,
@@ -49,7 +49,7 @@ export type TrayPlaybackAction =
 export interface TrayPlaybackState {
   hasTrack: boolean;
   playing: boolean;
-  language?: 'es' | 'en';
+  language?: import('@bitchord/shared/locales').Language;
   hasNext: boolean;
   shuffle: boolean;
   repeat: TrayRepeatMode;
@@ -179,7 +179,7 @@ export function normalizeTrayState(raw: unknown): TrayPlaybackState | null {
   return {
     hasTrack: Boolean(value.hasTrack),
     playing: Boolean(value.playing),
-    ...(value.language === 'es' && { language: value.language }),
+    ...(isLanguage(value.language) && { language: value.language }),
     hasNext: Boolean(value.hasNext),
     shuffle: Boolean(value.shuffle),
     repeat,

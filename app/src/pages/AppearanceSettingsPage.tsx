@@ -1,6 +1,7 @@
+import { languages } from '@bitchord/shared/locales';
 import { Select } from '@/components/Select';
 import { tr, languagePreference, setLanguage, type LanguagePreference } from '@/i18n';
-﻿import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AudioLines, ChevronRight, Gauge, Languages, Layers, Link2, Palette, PenTool, Quote, ShieldCheck } from 'lucide-react';
 import { config } from '@/config';
 import { PageHeader } from '@/components/PageHeader';
@@ -214,8 +215,7 @@ export default function AppearanceSettingsPage() {
               value={languagePreference}
               options={[
                 { value: 'system', label: tr('System') },
-                { value: 'es', label: 'Español' },
-                { value: 'en', label: 'English' },
+                ...languages,
               ]}
               onChange={setLanguage}
             />

@@ -1,4 +1,4 @@
-import { playbackLabel } from './playbackLabels';
+import { translated as playbackLabel, isLanguage } from '@bitchord/shared/locales';
 import { nativeImage, nativeTheme, type BrowserWindow, type NativeImage, type ThumbarButton } from 'electron';
 
 export type ThumbarAction = 'toggleShuffle' | 'previous' | 'togglePlay' | 'next' | 'cycleRepeat';
@@ -7,7 +7,7 @@ export type ThumbarRepeatMode = 'off' | 'all' | 'one';
 export interface ThumbarPlaybackState {
   hasTrack: boolean;
   playing: boolean;
-  language?: 'es' | 'en';
+  language?: import('@bitchord/shared/locales').Language;
   hasNext: boolean;
   shuffle: boolean;
   repeat: ThumbarRepeatMode;
@@ -211,7 +211,7 @@ export function normalizeThumbarState(raw: unknown): ThumbarPlaybackState | null
   return {
     hasTrack: Boolean(value.hasTrack),
     playing: Boolean(value.playing),
-    ...(value.language === 'es' && { language: value.language }),
+    ...(isLanguage(value.language) && { language: value.language }),
     hasNext: Boolean(value.hasNext),
     shuffle: Boolean(value.shuffle),
     repeat,

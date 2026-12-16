@@ -395,7 +395,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       playbackApi.updateThumbar?.({
         hasTrack: s.nowPlaying !== null,
         playing: s.status === 'playing' || s.status === 'buffering',
-        ...(language === 'es' && { language }),
+        ...(language !== 'en' && { language }),
         hasNext: s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0),
         shuffle: s.shuffle,
         repeat: s.repeat,
@@ -462,7 +462,7 @@ export function useDesktopPlaybackSync(onNavigate?: (to: string) => void): void 
       playbackApi.updateTray?.({
         hasTrack: s.nowPlaying !== null,
         playing: s.status === 'playing' || s.status === 'buffering',
-        ...(language === 'es' && { language }),
+        ...(language !== 'en' && { language }),
         hasNext: s.index + 1 < s.queue.length || s.repeat !== 'off' || (s.autoplay && s.index >= 0),
         shuffle: s.shuffle,
         repeat: s.repeat,

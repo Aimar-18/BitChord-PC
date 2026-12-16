@@ -30,3 +30,20 @@ it('uses the saved language after reload and preserves user content', async () =
   const english = await import('./i18n');
   expect(english.tr('Play {0}', 'Home')).toBe('Play Home');
 });
+
+it('falls back to English for missing and empty entries, including placeholders', async () => {
+  localStorage.setItem('bitchord:language', 'es');
+  vi.resetModules();
+  const { catalogs } = await import('@bitchord/shared/locales');
+  const { tr } = await import('./i18n');
+  const original = catalogs.es!;
+  try {
+    catalogs.es = { ...original, Home: '' };
+    delete catalogs.es['Play {0}'];
+    expect(tr('Home')).toBe('Home');
+    expect(tr('Play {0}', 'Chill')).toBe('Play Chill');
+    expect(tr('Settings')).toBe('Ajustes');
+  } finally {
+    catalogs.es = original;
+  }
+});
