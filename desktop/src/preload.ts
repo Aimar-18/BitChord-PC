@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     updateThumbar: (state: {
       hasTrack: boolean;
       playing: boolean;
+      language?: 'es' | 'en';
       hasNext: boolean;
       shuffle: boolean;
       repeat: 'off' | 'all' | 'one';
@@ -70,6 +71,7 @@ contextBridge.exposeInMainWorld('bitchordDesktop', {
     updateTray: (state: {
       hasTrack: boolean;
       playing: boolean;
+      language?: 'es' | 'en';
       hasNext: boolean;
       shuffle: boolean;
       repeat: 'off' | 'all' | 'one';

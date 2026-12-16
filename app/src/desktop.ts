@@ -132,6 +132,7 @@ export type TrayAction =
   | 'openSong';
 
 export interface ThumbarState {
+  language?: 'es' | 'en';
   hasTrack: boolean;
   playing: boolean;
   hasNext: boolean;
