@@ -51,15 +51,15 @@ it('falls back to English for missing and empty entries, including placeholders'
 it('discovers a partial catalog from one JSON file and resolves regional preferences', async () => {
   vi.resetModules();
   vi.doMock('../../shared/src/locales/files.js', () => ({
-    default: { './eu.json': { _name: 'Euskara', Home: 'Hasiera' } },
+    default: { './fr.json': { _name: 'Français', Home: 'Accueil' } },
   }));
   try {
-    localStorage.setItem('bitchord:language', 'eu');
+    localStorage.setItem('bitchord:language', 'fr');
     const { languages } = await import('@bitchord/shared/locales');
     const ui = await import('./i18n');
-    expect(languages).toContainEqual({ value: 'eu', label: 'Euskara' });
-    expect(ui.resolveLanguage('system', 'eu-ES')).toBe('eu');
-    expect(ui.tr('Home')).toBe('Hasiera');
+    expect(languages).toContainEqual({ value: 'fr', label: 'Français' });
+    expect(ui.resolveLanguage('system', 'fr-FR')).toBe('fr');
+    expect(ui.tr('Home')).toBe('Accueil');
     expect(ui.tr('Play {0}', 'Song')).toBe('Play Song');
   } finally {
     vi.doUnmock('../../shared/src/locales/files.js');
