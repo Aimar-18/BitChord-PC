@@ -24,6 +24,7 @@ interface DetailHeaderProps {
   onPlay: () => void;
   onShuffle: () => void;
   canPlay: boolean;
+  shufflePending?: boolean;
   /** More actions after the library toggle (a Spotify playlist's Import). */
   extra?: React.ReactNode;
   /** Actions aligned on the right side of the header actions bar, parallel to the artwork. */
@@ -45,7 +46,7 @@ export const detailButton = {
  * Album and playlist header (report §3, §14): artwork with its glow, title,
  * artist, metadata, a three-line description, then Shuffle · Play.
  */
-export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, rightActions, motion, source }: DetailHeaderProps) {
+export function DetailHeader({ info, onPlay, onShuffle, canPlay, shufflePending, extra, rightActions, motion, source }: DetailHeaderProps) {
   const [expanded, setExpanded] = useState(false);
   const signedIn = useSignedIn();
   const setSaved = useSetListSaved();
@@ -125,8 +126,8 @@ export function DetailHeader({ info, onPlay, onShuffle, canPlay, extra, rightAct
           </div>
         )}
         <div className="mt-3.5 flex flex-wrap items-center gap-3.5 self-end [grid-area:actions] max-md:mt-5 max-md:justify-center">
-          <button className={detailButton.circle} aria-label={tr("Shuffle")} onClick={onShuffle} disabled={!canPlay}>
-            <Shuffle size={18} strokeWidth={2.2} />
+          <button className={detailButton.circle} aria-label={shufflePending ? tr("Loading more songs…") : tr("Shuffle")} aria-busy={shufflePending} onClick={onShuffle} disabled={!canPlay || shufflePending}>
+            <Shuffle className={shufflePending ? 'animate-pulse' : undefined} size={18} strokeWidth={2.2} />
           </button>
           <button className={detailButton.pill} onClick={onPlay} disabled={!canPlay}>
             <PlayIcon size={18} />
