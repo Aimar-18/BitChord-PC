@@ -283,6 +283,17 @@ export class YouTubeEngine {
     return Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : 0;
   }
 
+  /** Finite positive end of Shaka's seek range, used as a secondary duration hint when audio.duration is Infinity/NaN. */
+  seekRangeEndSec(): number {
+    if (this.exclusiveSession || this.localPlaying || this.loading || !this.player) return 0;
+    try {
+      const end = this.player.seekRange().end;
+      return Number.isFinite(end) && end > 0 ? end : 0;
+    } catch {
+      return 0;
+    }
+  }
+
   isPaused(): boolean {
     return this.exclusiveSession ? this.exclusiveSession.paused : this.audio.paused;
   }
@@ -1181,8 +1192,14 @@ export class YouTubeEngine {
     }
     this.checkCurrent(generation);
 
-    const length = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : player.seekRange().end;
-    const expected = meta?.durationSec ?? resolved.durationSec;
+    const rawLength = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? this.audio.duration : player.seekRange().end;
+    const length = Number.isFinite(rawLength) && rawLength > 0 ? rawLength : 0;
+    const expected =
+      meta?.durationSec && Number.isFinite(meta.durationSec) && meta.durationSec > 0
+        ? meta.durationSec
+        : resolved.durationSec && Number.isFinite(resolved.durationSec) && resolved.durationSec > 0
+          ? resolved.durationSec
+          : null;
     if (expected && length > 0 && length < expected - lengthSlackSec()) {
       await player.unload();
       throw new Error(`the stream is ${Math.round(length)}s, too short for a ${expected}s recording (a preview?)`);
@@ -1376,11 +1393,15 @@ export class YouTubeEngine {
     await this.firstAudio(generation);
 
     const basic = info.basic_info;
+    const basicDuration = basic.duration && Number.isFinite(basic.duration) && basic.duration > 0 ? basic.duration : null;
+    const mediaDuration = Number.isFinite(this.audio.duration) && this.audio.duration > 0 ? Math.round(this.audio.duration) : null;
+    const seekEnd = player.seekRange().end;
+    const seekDuration = Number.isFinite(seekEnd) && seekEnd > 0 ? Math.round(seekEnd) : 0;
     return {
       videoId,
       title: basic.title ?? '',
       author: basic.author ?? '',
-      durationSec: basic.duration ?? Math.round(player.seekRange().end),
+      durationSec: basicDuration ?? mediaDuration ?? seekDuration,
       thumbnails: [...(basic.thumbnail ?? [])]
         .map((t) => ({ url: t.url, width: t.width, height: t.height }))
         .sort((a, b) => b.width - a.width),

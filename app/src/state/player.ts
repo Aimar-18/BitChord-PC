@@ -28,6 +28,11 @@ import { desktop, exclusiveDevicesKey, getCachedDesktopSettings, isBitPerfectEli
 import { getExclusiveFallbackReason } from '@/playback/exclusiveTransport';
 import { toast } from '@/state/toast';
 import { equalPowerCrossfade } from '@/playback/equalPowerFade';
+import {
+  resolveMediaPositionState,
+  shouldResyncPositionState,
+  type PositionSyncSnapshot,
+} from '@/playback/mediaSessionPosition';
 import { hasLocalDownload } from '@/playback/downloadedStore';
 import { useKaraoke } from '@/playback/karaoke/store';
 import { trackLog } from '@/playback/trackLog';
@@ -551,6 +556,8 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
         hold: (on) => {
           holding = on;
           usePlayer.setState(on ? { status: 'playing', mixing: true } : { mixing: false });
+          if (on) setMediaSessionPlaybackState('playing');
+          updatePositionState();
         },
         finished: () => {
           const promoted = all[active]!;
@@ -562,6 +569,7 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
               if (decks?.[active] === promoted && !promoted.engine.isExclusiveActive()) {
                 promoted.engine.promotePrefetched();
               }
+              if (decks?.[active] === promoted) syncMediaSessionState();
             });
         },
       }),
@@ -1229,6 +1237,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
       restoredPositionSec = clamped;
       if (prefetching) prefetching.seekToSec = clamped;
       usePlayer.setState((s) => ({ deck: s.deck + 1 }));
+      pushHintPositionState(nowPlaying, clamped);
       return;
     }
     cancelCrossfade();
@@ -1431,7 +1440,7 @@ async function startAt(
     status: 'loading',
     error: null,
   }));
-  updateMediaSession(usePlayer.getState().nowPlaying);
+  updateMediaSession(usePlayer.getState().nowPlaying, { positionHintSec: startSec });
   try {
     const decksReady = getDecks();
     if (extensionReady()) {
@@ -1446,7 +1455,7 @@ async function startAt(
       if (converted.track.videoId !== entry.track.videoId) {
         entry = converted;
         usePlayer.setState({ nowPlaying: hintOf(entry.track, entry.aliasVideoIds) });
-        updateMediaSession(usePlayer.getState().nowPlaying);
+        updateMediaSession(usePlayer.getState().nowPlaying, { positionHintSec: startSec });
       }
     }
     const all = await decksReady;
@@ -1705,7 +1714,7 @@ async function tryPromoteNextPrefetch(plan: { kind: 'index'; queue: QueueEntry[]
       status: 'loading',
       error: null,
     });
-    updateMediaSession(usePlayer.getState().nowPlaying);
+    updateMediaSession(usePlayer.getState().nowPlaying, { positionHintSec: 0 });
     const loaded = await job.promise;
     if (token !== loadToken) return true;
     if (!loaded || !decks || nextPrefetch !== job || !job.ready || !job.track) return false;
@@ -1718,7 +1727,12 @@ async function tryPromoteNextPrefetch(plan: { kind: 'index'; queue: QueueEntry[]
   const back = decks[1 - active]!;
   if (back.audio.currentTime > 0.05) back.audio.currentTime = 0;
   active = 1 - active;
-  void front.engine.stop().catch(() => {});
+  void front.engine
+    .stop()
+    .catch(() => {})
+    .finally(() => {
+      if (decks?.[active] === back) syncMediaSessionState();
+    });
   back.gain = 1;
   applyVolumes();
   if (!partyHooks?.shouldDeferPlay()) {
@@ -1975,7 +1989,12 @@ function maybeCrossfade() {
           fade = null;
           to.gain = 1;
           from.gain = 1;
-          void from.engine.stop().catch(() => {});
+          void from.engine
+            .stop()
+            .catch(() => {})
+            .finally(() => {
+              if (decks?.[active] === to) syncMediaSessionState();
+            });
           applyVolumes();
         }
       };
@@ -2093,7 +2112,12 @@ async function swapVersion(entry: QueueEntry, target: Track, map: { map(ms: numb
     fade = null;
     to.gain = 1;
     from.gain = 1;
-    void from.engine.stop().catch(() => {});
+    void from.engine
+      .stop()
+      .catch(() => {})
+      .finally(() => {
+        if (decks?.[active] === to) syncMediaSessionState();
+      });
     applyVolumes();
     syncNextPrefetch();
   };
@@ -2255,7 +2279,12 @@ async function crossfadeToBackDeck(
     fade = null;
     to.gain = 1;
     from.gain = 1;
-    void from.engine.stop().catch(() => {});
+    void from.engine
+      .stop()
+      .catch(() => {})
+      .finally(() => {
+        if (decks?.[active] === to) syncMediaSessionState();
+      });
     applyVolumes();
     syncNextPrefetch();
   };
@@ -2332,6 +2361,7 @@ function applyTrack(track: LoadedTrack, from?: Track, aliasVideoIds?: string[]) 
   };
   usePlayer.setState({ nowPlaying, error: null });
   updateMediaSession(nowPlaying);
+  syncMediaSessionState({ allowWhileLoading: true });
   followVideo();
 }
 
@@ -2410,9 +2440,7 @@ function bindExclusiveEvents() {
       if (!holding && !prefetching && !front.engine.isLoading() && usePlayer.getState().status !== nextStatus) {
         usePlayer.setState({ status: nextStatus });
       }
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.playbackState = st.paused ? 'paused' : 'playing';
-      }
+      setMediaSessionPlaybackState(st.paused ? 'paused' : 'playing');
       updatePositionState();
       ensureAutoplay();
     }
@@ -2476,12 +2504,27 @@ function bindElement(deck: Deck, n: number) {
     usePlayer.setState({ status });
     if (status === 'playing') syncAutomix();
   };
+  const canSyncElementMediaSession = () =>
+    inFront() &&
+    !remote() &&
+    !deck.engine.isExclusiveActive() &&
+    !(prefetching && !prefetching.startPlay) &&
+    usePlayer.getState().status !== 'loading';
+
   element.addEventListener('playing', () => {
     set('playing');
     if (inFront() && !remote() && automixDeferred) syncAutomix();
+    if (canSyncElementMediaSession()) {
+      setMediaSessionPlaybackState('playing');
+      updatePositionState();
+    }
   });
   element.addEventListener('pause', () => {
     if (!element.ended) set('paused');
+    if (canSyncElementMediaSession() && !holding) {
+      setMediaSessionPlaybackState('paused');
+      updatePositionState();
+    }
   });
   element.addEventListener('waiting', () => set('buffering'));
   element.addEventListener('ended', () => {
@@ -2492,30 +2535,83 @@ function bindElement(deck: Deck, n: number) {
     if (!inFront()) return;
     maybeCrossfade();
     ensureAutoplay();
+    if (canSyncElementMediaSession()) updatePositionState({ onlyIfNeeded: true });
   });
-  for (const event of ['durationchange', 'ratechange', 'seeked'] as const) {
+  for (const event of ['loadedmetadata', 'durationchange', 'ratechange', 'seeked'] as const) {
     element.addEventListener(event, () => {
-      if (inFront()) updatePositionState();
+      if (canSyncElementMediaSession()) updatePositionState();
     });
   }
   element.addEventListener('play', () => {
-    if (inFront() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
-  });
-  element.addEventListener('pause', () => {
-    if (inFront() && 'mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+    if (canSyncElementMediaSession()) {
+      setMediaSessionPlaybackState('playing');
+      updatePositionState();
+    }
   });
 }
 
 // ---- Media Session (prompt §5.2 step 6) ---------------------------------------------
 
 let handlersBound = false;
+let lastMediaSessionVideoId: string | null = null;
+let lastPositionSync: PositionSyncSnapshot | null = null;
 
-function updateMediaSession(track: NowPlaying | null) {
-  if (!('mediaSession' in navigator)) return;
+function setMediaSessionPlaybackState(state: MediaSessionPlaybackState) {
+  if (!('mediaSession' in navigator) || remote()) return;
+  navigator.mediaSession.playbackState = state;
+}
+
+function pushMediaPositionState(
+  positionState: { duration: number; playbackRate: number; position: number },
+  snapshot: Omit<PositionSyncSnapshot, 'duration' | 'playbackRate' | 'position' | 'atMs'>,
+) {
+  if (!('mediaSession' in navigator) || typeof navigator.mediaSession.setPositionState !== 'function') return;
+  try {
+    navigator.mediaSession.setPositionState(positionState);
+    lastPositionSync = {
+      ...snapshot,
+      ...positionState,
+      atMs: performance.now(),
+    };
+  } catch {
+    // Guard against browser quirks without interrupting playback.
+  }
+}
+
+function pushHintPositionState(track: NowPlaying, positionSec: number) {
+  if (!('mediaSession' in navigator) || remote()) return;
+  const state = resolveMediaPositionState({
+    mediaDurationSec: 0,
+    fallbackDurationSec: track.durationSec,
+    positionSec,
+    playbackRate: 1,
+  });
+  if (!state) return;
+  pushMediaPositionState(state, {
+    videoId: track.videoId,
+    deckIndex: active,
+    paused: usePlayer.getState().status !== 'playing',
+  });
+}
+
+function updateMediaSession(track: NowPlaying | null, { positionHintSec }: { positionHintSec?: number } = {}) {
+  if (!('mediaSession' in navigator) || remote()) return;
   const session = navigator.mediaSession;
   if (!track) {
+    lastMediaSessionVideoId = null;
+    lastPositionSync = null;
     session.metadata = null;
+    session.playbackState = 'none';
+    try {
+      session.setPositionState();
+    } catch {
+      // Clearing position state is optional across browsers.
+    }
     return;
+  }
+  if (lastMediaSessionVideoId !== track.videoId) {
+    lastMediaSessionVideoId = track.videoId;
+    lastPositionSync = null;
   }
   session.metadata = new MediaMetadata({
     title: track.title,
@@ -2524,6 +2620,7 @@ function updateMediaSession(track: NowPlaying | null) {
       ? [96, 256, 512].map((px) => ({ src: artworkAtPixels(track.artworkUrl!, px), sizes: `${px}x${px}` }))
       : [],
   });
+  if (positionHintSec !== undefined) pushHintPositionState(track, positionHintSec);
 
   if (handlersBound) return;
   handlersBound = true;
@@ -2551,23 +2648,72 @@ function updateMediaSession(track: NowPlaying | null) {
   handle('nexttrack', () => player().next());
 }
 
-function updatePositionState() {
+function syncMediaSessionPlaybackState() {
+  if (!('mediaSession' in navigator) || remote()) return;
+  const { nowPlaying, status } = usePlayer.getState();
+  if (!nowPlaying) {
+    setMediaSessionPlaybackState('none');
+    return;
+  }
+  const front = decks?.[active] ?? null;
+  if (!front) {
+    setMediaSessionPlaybackState(status === 'playing' ? 'playing' : 'paused');
+    return;
+  }
+  const isPlaying =
+    Boolean(graph?.dj.loopMixing) ||
+    (front.engine.isExclusiveActive() ? !front.engine.isPaused() : !front.audio.paused);
+  setMediaSessionPlaybackState(isPlaying ? 'playing' : 'paused');
+}
+
+function updatePositionState({
+  onlyIfNeeded = false,
+  allowWhileLoading = false,
+}: { onlyIfNeeded?: boolean; allowWhileLoading?: boolean } = {}) {
   const front = decks?.[active] ?? null;
   const audio = front?.audio ?? null;
-  if (!front || !('mediaSession' in navigator)) return;
-  const duration = front.engine.durationSec();
-  if (!Number.isFinite(duration) || duration <= 0) return;
-  const position = front.engine.currentTimeSec();
-  const rate = front.engine.isExclusiveActive() ? 1 : audio?.playbackRate || 1;
-  try {
-    navigator.mediaSession.setPositionState({
-      duration,
-      playbackRate: rate,
-      position: Math.min(position, duration),
-    });
-  } catch {
-    // Position past duration during a seek; the next event corrects it.
+  if (!front || !('mediaSession' in navigator) || remote()) return;
+  const { nowPlaying, status, mixing } = usePlayer.getState();
+  if (!nowPlaying) return;
+  if (!allowWhileLoading && status === 'loading') return;
+
+  const exclusive = front.engine.isExclusiveActive();
+  const mixPos = mixing && graph ? graph.dj.mixPlayhead(nowPlaying.videoId) : null;
+  const state = resolveMediaPositionState({
+    mediaDurationSec: front.engine.durationSec(),
+    seekRangeEndSec: exclusive ? 0 : front.engine.seekRangeEndSec(),
+    fallbackDurationSec: nowPlaying.durationSec,
+    positionSec: mixPos ?? front.engine.currentTimeSec(),
+    playbackRate: exclusive ? 1 : audio?.playbackRate,
+  });
+  if (!state) return;
+
+  const paused = Boolean(graph?.dj.loopMixing) ? false : front.engine.isPaused();
+  if (
+    onlyIfNeeded &&
+    !shouldResyncPositionState(lastPositionSync, {
+      videoId: nowPlaying.videoId,
+      deckIndex: active,
+      duration: state.duration,
+      playbackRate: state.playbackRate,
+      position: state.position,
+      paused,
+      nowMs: performance.now(),
+    })
+  ) {
+    return;
   }
+
+  pushMediaPositionState(state, {
+    videoId: nowPlaying.videoId,
+    deckIndex: active,
+    paused,
+  });
+}
+
+function syncMediaSessionState(options?: { allowWhileLoading?: boolean }) {
+  syncMediaSessionPlaybackState();
+  updatePositionState(options);
 }
 
 // ---- The party's door (party/partySync.ts): moves the player, reports nothing ----------
@@ -2756,7 +2902,8 @@ export function restoreLastPlayback({
     deck: s.deck + 1,
     radioActive: false,
   }));
-  updateMediaSession(nowPlaying);
+  updateMediaSession(nowPlaying, { positionHintSec: clamped });
+  setMediaSessionPlaybackState('paused');
   return true;
 }
 
